@@ -1,0 +1,25 @@
+name: Update FoldReader 1.1.0 release notes
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/update-release-notes-v1.1.0.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update release description only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = v1.1.0
+          test -s CHANGELOG.md
+          gh release edit v1.1.0 --repo "$GITHUB_REPOSITORY" --notes-file CHANGELOG.md
+          gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" --json tagName,body,assets
