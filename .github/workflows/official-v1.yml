@@ -1,4 +1,4 @@
-name: FoldReader Official Version 1
+name: FoldReader Official Version 1.1.0
 on:
   push:
     branches: [main]
@@ -43,7 +43,12 @@ jobs:
           unzip -oq official-v1/settings-r3.zip -d project/FoldReaderNative/app/src/main
           echo '79fc73f1bfcfdf988d24de369ee73e794444a7d9dc3d72c5e3c7ea252619d922  official-v1/settings-r4.js' | sha256sum --check
           cp official-v1/settings-r4.js project/FoldReaderNative/app/src/main/assets/official.js
-          sed -i 's/versionCode = 1069/versionCode = 1072/' project/FoldReaderNative/app/build.gradle.kts
+          (cd official-v1/v1.1.0 && sha256sum --check SHA256SUMS)
+          cp official-v1/v1.1.0/assets/* project/FoldReaderNative/app/src/main/assets/
+          for js in official-v1/v1.1.0/assets/*.js; do node --check "$js"; done
+          for test in official-v1/v1.1.0/test-*.js; do node "$test"; done
+          sed -i 's/versionName = "1.0"/versionName = "1.1.0"/' project/FoldReaderNative/app/build.gradle.kts
+          sed -i 's/versionCode = 1069/versionCode = 1073/' project/FoldReaderNative/app/build.gradle.kts
           sed -i 's/download.tmp/download.tmp.apk/' project/FoldReaderNative/app/src/main/java/com/example/FoldUpdates.kt
           if test "$FOLD_TARGET_API" = 36; then
             sed -i 's/compileSdk = 37/compileSdk = 36/;s/targetSdk = 37/targetSdk = 36/' project/FoldReaderNative/app/build.gradle.kts
@@ -71,28 +76,28 @@ jobs:
           mkdir -p release
           APK=$(find project/FoldReaderNative/app/build/outputs/apk/release -name '*.apk' -print -quit)
           test -n "$APK"
-          cp "$APK" release/FoldReader_V1_Install.apk
-          APK=release/FoldReader_V1_Install.apk
+          cp "$APK" release/FoldReader_V1.1.0_Install.apk
+          APK=release/FoldReader_V1.1.0_Install.apk
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee release/signing.txt
           grep -qi 'SHA-256 digest: 48babd99418fc776cb73f2f7b247c8a8a9273f81e3d7313cd633e540e8541d9c' release/signing.txt
           "$TOOLS/aapt2" dump badging "$APK" | tee release/manifest.txt
-          grep -q "package: name='com.foldreader.nativebook' versionCode='1072' versionName='1.0'" release/manifest.txt
+          grep -q "package: name='com.foldreader.nativebook' versionCode='1073' versionName='1.1.0'" release/manifest.txt
           grep -Eq "^(minSdkVersion|sdkVersion):'26'" release/manifest.txt
           grep -q "targetSdkVersion:'${FOLD_TARGET_API}'" release/manifest.txt
           ! grep -q '^application-debuggable' release/manifest.txt
           "$TOOLS/zipalign" -c -P 16 4 "$APK"
           python - <<'PY'
           import json, hashlib, pathlib
-          p=pathlib.Path('release/FoldReader_V1_Install.apk')
-          manifest={'version':'1.0','versionCode':1072,'apk':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+          p=pathlib.Path('release/FoldReader_V1.1.0_Install.apk')
+          manifest={'version':'1.1.0','versionCode':1073,'apk':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
           pathlib.Path('release/foldreader-update.json').write_text(json.dumps(manifest,indent=2)+'\n')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: FoldReader-Official-V1
+          name: FoldReader-Official-V1.1.0
           path: |
-            release/FoldReader_V1_Install.apk
+            release/FoldReader_V1.1.0_Install.apk
             release/foldreader-update.json
             release/signing.txt
             release/manifest.txt
@@ -102,11 +107,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v1.0-r4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Version 1.0 revision already exists. Refusing to overwrite an immutable release."
+          if gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version 1.1.0 already exists. Refusing to overwrite an immutable release."
             exit 1
           fi
-          gh release create v1.0-r4 release/FoldReader_V1_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1" --notes-file official-v1/version-1-features.md --latest
+          gh release create v1.1.0 release/FoldReader_V1.1.0_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1.1.0" --notes-file official-v1/v1.1.0/release-notes.md --latest
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/foldreader.p12"

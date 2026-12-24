@@ -1,0 +1,68 @@
+/* Continuous two-face curl; no overlapping strips or tiled text. */
+#view .foldLocalCurlLayer{position:absolute;inset:0;overflow:hidden;z-index:9;pointer-events:none;isolation:isolate}
+#view .foldLocalCurlFlap{position:absolute;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:3;will-change:transform}
+#view .foldLocalCurlLayer .leaf.foldLocalCurlFace{position:absolute!important;top:0!important;max-width:none!important;min-width:0!important;flex:none!important;display:block;box-shadow:none!important;outline:none!important;border:0!important;overflow:hidden!important;transform-origin:0 0!important;backface-visibility:visible!important;will-change:transform,clip-path}
+#view .foldLocalCurlLayer .foldLocalCurlFace::before,#view .foldLocalCurlLayer .foldLocalCurlFace::after{display:none!important}
+#view .foldLocalCurlStationary{z-index:0!important}
+#view .foldLocalCurlCast{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:visible;will-change:transform,filter,opacity}
+#view .foldLocalCurlNearShadow{z-index:2}
+#view .foldLocalCurlCastShape{position:absolute;inset:0;background:#000;pointer-events:none}
+#view .foldLocalCurlCrease{position:absolute;z-index:3;pointer-events:none;transform-origin:center;background:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.09) 25%,rgba(0,0,0,.28) 46%,rgba(255,255,255,.23) 50%,rgba(255,255,255,.12) 60%,transparent 100%);will-change:transform,opacity}
+#read[data-paper="dark"] #view .foldLocalCurlCrease{background:linear-gradient(90deg,transparent,rgba(255,255,255,.025) 30%,rgba(255,255,255,.17) 49%,rgba(255,255,255,.09) 55%,transparent)}
+/* Keep the root stationary and the bookshelf as the only scrolling surface. */
+html,body{overflow:hidden!important;overscroll-behavior:none!important}
+body:not(.foldReading){height:100%!important;min-height:0!important;max-height:100%!important}
+body:not(.foldReading)>main{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior-y:none!important;overflow-anchor:none}
+#library,#library #shelf,#library #shelf .book,#library #shelf .book .cover{overscroll-behavior:auto!important}
+#foldOfficialGithub{text-align:left!important;padding-left:4px}
+#library .cover:has(.fold36CenterSpinner) .loadingSpinner{display:none!important}
+#library .cover.fold37FastLoad:has(.fold36CenterSpinner)::after{display:none!important}
+/* Superscript baseline at about half the regular capital/digit height.
+   Keep the existing source font size and line height policy. */
+#read:not([data-book-type="pdf"]) :is(#view,#measure) .pageBody sup,
+#read:not([data-book-type="pdf"]) :is(#view,#measure) .pageBody sup.foldVerseNumber,
+#read:not([data-book-type="pdf"]) :is(#view,#measure) .pageBody [style*="vertical-align: super" i],
+#read:not([data-book-type="pdf"]) :is(#view,#measure) .pageBody [style*="vertical-align:super" i]{
+ vertical-align:.5em!important;line-height:0!important
+}
+/* The bookshelf never changes its visible position while entering immersive
+   mode. Keep its underlying layout stable while the reading surface appears. */
+html,body{height:100%!important;min-height:0!important;max-height:100%!important}
+body.foldLocalOpening>header,body.foldLocalOpening>main{
+ visibility:hidden!important;pointer-events:none!important
+}
+body.foldReading>header{display:flex!important;visibility:hidden!important;pointer-events:none!important}
+#foldLocalOpeningShield{position:fixed;inset:0;z-index:19;pointer-events:none;background:#000}
+body.foldUiLight #foldLocalOpeningShield{background:#fff}
+/* Keep the original page in its own flex slot. Only the clip changes.
+   No parent 3D perspective or width/font changes on active surfaces. */
+#view .foldLocalCurlLive{z-index:2!important;will-change:clip-path;isolation:isolate}
+#view .foldLocalCurlReveal{position:absolute;top:0;z-index:1;pointer-events:none;overflow:hidden}
+#view .foldLocalCurlReveal .leaf.foldLocalCurlFace{position:absolute!important;max-width:none!important;min-width:0!important;flex:none!important;overflow:hidden!important;transform:none!important}
+#read.foldLocalCurlActive #view{perspective:none!important;transform-style:flat!important}
+#view .foldLocalCurlLayer .foldLocalCurlFlap{backface-visibility:visible;transform-style:flat;will-change:opacity}
+#view .foldLocalCurlLayer .leaf.foldLocalCurlFace{backface-visibility:visible!important;-webkit-backface-visibility:visible!important}
+#view .foldLocalCurlLive>.foldLocalCurlCrease{background:linear-gradient(90deg,transparent 0%,rgba(0,0,0,.10) 20%,rgba(0,0,0,.31) 42%,rgba(0,0,0,.42) 50%,rgba(255,255,255,.07) 55%,transparent 100%)}
+#read[data-paper="dark"] #view .foldLocalCurlLive>.foldLocalCurlCrease{background:linear-gradient(90deg,transparent,rgba(255,255,255,.055) 25%,rgba(255,255,255,.20) 46%,rgba(255,255,255,.27) 50%,rgba(255,255,255,.045) 64%,transparent)}
+/* Shield is above both screens; no visible intermediate shelf viewport. */
+#foldLocalOpeningShield{z-index:100!important;pointer-events:auto!important}
+body.foldLocalOpening>header,body.foldLocalOpening>main{visibility:hidden!important;pointer-events:none!important}
+/* The native resize is covered by a useful loading state, held until the
+   selected book's first spread has actually been formatted and painted. */
+#foldLocalOpeningShield{display:grid;place-items:center;color:#f4f4f4;background:#101112;isolation:isolate;font:14px/1.45 system-ui,sans-serif}
+body.foldUiLight #foldLocalOpeningShield{color:#292b2d;background:#f5f5f5}
+.foldLocalOpeningContent{display:flex;align-items:center;flex-direction:column;gap:12px;padding:24px;max-width:min(88%,420px);text-align:center}
+.foldLocalOpeningContent strong{font-size:16px}
+.foldLocalOpeningTitle{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;opacity:.78}
+.foldLocalOpeningSpinner{box-sizing:border-box;width:30px;height:30px;border:3px solid currentColor;border-right-color:transparent;border-bottom-color:transparent;border-radius:50%;animation:foldLocalOpeningSpin .85s linear infinite}
+.foldLocalOpeningContent button{margin-top:4px;min-width:90px;background:transparent!important;color:inherit!important;border:1px solid currentColor!important}
+@keyframes foldLocalOpeningSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.foldLocalOpeningSpinner{animation:none}}
+
+/* Covers dispatch vertical movement directly to the single library scroller.
+   Native scrolling remains enabled on shelves, gaps, headers and other UI.
+   Clip the artwork without making the cover a nested scroll container. */
+body:not(.foldReading)>main{scroll-behavior:auto!important;touch-action:pan-y!important}
+body:not(.foldReading) #library #shelf .book .cover,
+body:not(.foldReading) #library #shelf .book .cover *{touch-action:none!important;overscroll-behavior:auto!important}
+body:not(.foldReading) #library #shelf .book .cover{overflow:clip!important}
