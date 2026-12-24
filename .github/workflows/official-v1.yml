@@ -22,26 +22,14 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4
-      - name: Install highest available Android SDK (prefer 37)
-        id: sdk
+      - name: Install Android 16 SDK
         run: |
-          set -e
-          sdkmanager --channel=3 'platforms;android-37' 'build-tools;36.0.0' || true
-          if test -f "$ANDROID_HOME/platforms/android-37/android.jar"; then
-            echo "api=37" >> "$GITHUB_OUTPUT"
-            echo "gradle=9.4.1" >> "$GITHUB_OUTPUT"
-            echo "FOLD_TARGET_API=37" >> "$GITHUB_ENV"
-          else
-            echo "::warning::API 37 is not available from the SDK manager. Building API 36 for this release."
-            sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-            test -f "$ANDROID_HOME/platforms/android-36/android.jar"
-            echo "api=36" >> "$GITHUB_OUTPUT"
-            echo "gradle=8.13" >> "$GITHUB_OUTPUT"
-            echo "FOLD_TARGET_API=36" >> "$GITHUB_ENV"
-          fi
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          echo "FOLD_TARGET_API=36" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: ${{ steps.sdk.outputs.gradle }}
+          gradle-version: '8.13'
       - name: Restore the verified project archive
         run: |
           mkdir -p project
@@ -49,6 +37,9 @@ jobs:
           echo '2ab6c5130036c8c2612b0fd03fe82826a640417dba5950cff4ab6f980a7e55aa  project/source.zip' | sha256sum --check
           unzip -q project/source.zip -d project
           test -f project/FoldReaderNative/app/build.gradle.kts
+          echo '6fa2af317e0bbde4d774fefc43a0d89c1102a3c4b913541d62c31c7899d024b0  official-v1/launcher-icon-r2.zip' | sha256sum --check
+          unzip -oq official-v1/launcher-icon-r2.zip -d project/FoldReaderNative/app/src/main/res
+          sed -i 's/versionCode = 1069/versionCode = 1070/' project/FoldReaderNative/app/build.gradle.kts
           sed -i 's/download.tmp/download.tmp.apk/' project/FoldReaderNative/app/src/main/java/com/example/FoldUpdates.kt
           if test "$FOLD_TARGET_API" = 36; then
             sed -i 's/compileSdk = 37/compileSdk = 36/;s/targetSdk = 37/targetSdk = 36/' project/FoldReaderNative/app/build.gradle.kts
@@ -82,7 +73,7 @@ jobs:
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee release/signing.txt
           grep -qi 'SHA-256 digest: 48babd99418fc776cb73f2f7b247c8a8a9273f81e3d7313cd633e540e8541d9c' release/signing.txt
           "$TOOLS/aapt2" dump badging "$APK" | tee release/manifest.txt
-          grep -q "package: name='com.foldreader.nativebook' versionCode='1069' versionName='1.0'" release/manifest.txt
+          grep -q "package: name='com.foldreader.nativebook' versionCode='1070' versionName='1.0'" release/manifest.txt
           grep -Eq "^(minSdkVersion|sdkVersion):'26'" release/manifest.txt
           grep -q "targetSdkVersion:'${FOLD_TARGET_API}'" release/manifest.txt
           ! grep -q '^application-debuggable' release/manifest.txt
@@ -90,7 +81,7 @@ jobs:
           python - <<'PY'
           import json, hashlib, pathlib
           p=pathlib.Path('release/FoldReader_V1_Install.apk')
-          manifest={'version':'1.0','versionCode':1069,'apk':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+          manifest={'version':'1.0','versionCode':1070,'apk':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
           pathlib.Path('release/foldreader-update.json').write_text(json.dumps(manifest,indent=2)+'\n')
           PY
       - uses: actions/upload-artifact@v4
@@ -107,11 +98,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          if gh release view v1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Version 1.0 already exists. Refusing to overwrite an immutable release."
+          if gh release view v1.0-r2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version 1.0 icon revision already exists. Refusing to overwrite an immutable release."
             exit 1
           fi
-          gh release create v1.0 release/FoldReader_V1_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1" --notes "Official FoldReader 1.0. Android API $FOLD_TARGET_API target, Android 8+ minimum, original book library and themes, new transparent book icon, Settings and verified in-app updates. Installation requires Android confirmation; install over the prior app rather than removing it." --latest
+          gh release create v1.0-r2 release/FoldReader_V1_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1 (Icon Refresh)" --notes "FoldReader 1.0 icon refresh. Smaller book symbol, solid white launcher background. All reader and bookshelf functions unchanged. Displayed version stays 1.0; Android build 1070 enables an in-app update. Android API $FOLD_TARGET_API target, Android 8+ minimum. Install over the prior app." --latest
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/foldreader.p12"
