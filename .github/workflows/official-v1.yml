@@ -22,11 +22,26 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v4
-      - name: Install Android 17 SDK
-        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+      - name: Install highest available Android SDK (prefer 37)
+        id: sdk
+        run: |
+          set -e
+          sdkmanager --channel=3 'platforms;android-37' 'build-tools;36.0.0' || true
+          if test -f "$ANDROID_HOME/platforms/android-37/android.jar"; then
+            echo "api=37" >> "$GITHUB_OUTPUT"
+            echo "gradle=9.4.1" >> "$GITHUB_OUTPUT"
+            echo "FOLD_TARGET_API=37" >> "$GITHUB_ENV"
+          else
+            echo "::warning::API 37 is not available from the SDK manager. Building API 36 for this release."
+            sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+            test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+            echo "api=36" >> "$GITHUB_OUTPUT"
+            echo "gradle=8.13" >> "$GITHUB_OUTPUT"
+            echo "FOLD_TARGET_API=36" >> "$GITHUB_ENV"
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.4.1'
+          gradle-version: ${{ steps.sdk.outputs.gradle }}
       - name: Restore the verified project archive
         run: |
           mkdir -p project
@@ -34,6 +49,11 @@ jobs:
           echo '2ab6c5130036c8c2612b0fd03fe82826a640417dba5950cff4ab6f980a7e55aa  project/source.zip' | sha256sum --check
           unzip -q project/source.zip -d project
           test -f project/FoldReaderNative/app/build.gradle.kts
+          if test "$FOLD_TARGET_API" = 36; then
+            sed -i 's/compileSdk = 37/compileSdk = 36/;s/targetSdk = 37/targetSdk = 36/' project/FoldReaderNative/app/build.gradle.kts
+            sed -i 's/"9.2.1"/"8.13.2"/' project/FoldReaderNative/build.gradle.kts
+            sed -i '/^android.builtInKotlin=/d;/^android.newDsl=/d' project/FoldReaderNative/gradle.properties
+          fi
       - name: Configure permanent signing
         env:
           KEYSTORE_B64: ${{ secrets.FOLD_READER_KEYSTORE_BASE64 }}
@@ -63,7 +83,7 @@ jobs:
           "$TOOLS/aapt2" dump badging "$APK" | tee release/manifest.txt
           grep -q "package: name='com.foldreader.nativebook' versionCode='1069' versionName='1.0'" release/manifest.txt
           grep -q "sdkVersion:'26'" release/manifest.txt
-          grep -q "targetSdkVersion:'37'" release/manifest.txt
+          grep -q "targetSdkVersion:'${FOLD_TARGET_API}'" release/manifest.txt
           ! grep -q '^application-debuggable' release/manifest.txt
           "$TOOLS/zipalign" -c -P 16 4 "$APK"
           python - <<'PY'
@@ -90,7 +110,7 @@ jobs:
             echo "Version 1.0 already exists. Refusing to overwrite an immutable release."
             exit 1
           fi
-          gh release create v1.0 release/FoldReader_V1_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1" --notes "Official FoldReader 1.0. Android 17 target, Android 8+ minimum, original book library and themes, new transparent book icon, Settings and verified in-app updates. Installation requires Android confirmation; install over the prior app rather than removing it." --latest
+          gh release create v1.0 release/FoldReader_V1_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1" --notes "Official FoldReader 1.0. Android API $FOLD_TARGET_API target, Android 8+ minimum, original book library and themes, new transparent book icon, Settings and verified in-app updates. Installation requires Android confirmation; install over the prior app rather than removing it." --latest
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/foldreader.p12"
