@@ -49,6 +49,7 @@ jobs:
           echo '2ab6c5130036c8c2612b0fd03fe82826a640417dba5950cff4ab6f980a7e55aa  project/source.zip' | sha256sum --check
           unzip -q project/source.zip -d project
           test -f project/FoldReaderNative/app/build.gradle.kts
+          sed -i 's/download.tmp/download.tmp.apk/' project/FoldReaderNative/app/src/main/java/com/example/FoldUpdates.kt
           if test "$FOLD_TARGET_API" = 36; then
             sed -i 's/compileSdk = 37/compileSdk = 36/;s/targetSdk = 37/targetSdk = 36/' project/FoldReaderNative/app/build.gradle.kts
             sed -i 's/"9.2.1"/"8.13.2"/' project/FoldReaderNative/build.gradle.kts
@@ -82,7 +83,7 @@ jobs:
           grep -qi 'SHA-256 digest: 48babd99418fc776cb73f2f7b247c8a8a9273f81e3d7313cd633e540e8541d9c' release/signing.txt
           "$TOOLS/aapt2" dump badging "$APK" | tee release/manifest.txt
           grep -q "package: name='com.foldreader.nativebook' versionCode='1069' versionName='1.0'" release/manifest.txt
-          grep -q "sdkVersion:'26'" release/manifest.txt
+          grep -Eq "^(minSdkVersion|sdkVersion):'26'" release/manifest.txt
           grep -q "targetSdkVersion:'${FOLD_TARGET_API}'" release/manifest.txt
           ! grep -q '^application-debuggable' release/manifest.txt
           "$TOOLS/zipalign" -c -P 16 4 "$APK"
