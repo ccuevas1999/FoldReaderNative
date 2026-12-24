@@ -1,0 +1,96 @@
+name: FoldReader Official Version 1
+on:
+  push:
+    branches: [main]
+    paths: ['official-v1/**', '.github/workflows/official-v1.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: foldreader-official-v1
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android 17 SDK
+        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - name: Restore the verified project archive
+        run: |
+          mkdir -p project
+          cat official-v1/source.*.part > project/source.zip
+          echo '2ab6c5130036c8c2612b0fd03fe82826a640417dba5950cff4ab6f980a7e55aa  project/source.zip' | sha256sum --check
+          unzip -q project/source.zip -d project
+          test -f project/FoldReaderNative/app/build.gradle.kts
+      - name: Configure permanent signing
+        env:
+          KEYSTORE_B64: ${{ secrets.FOLD_READER_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.FOLD_READER_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/foldreader.p12"
+          echo 'b6823a08ae04949fc8014695f3c9e80662f340d3d135f4d6eabf29a56df65056  '"$RUNNER_TEMP/foldreader.p12" | sha256sum --check --status
+          echo "FOLD_SIGNING_PATH=$RUNNER_TEMP/foldreader.p12" >> "$GITHUB_ENV"
+          echo "FOLD_SIGNING_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+      - name: Unit tests and non-debuggable release APK
+        working-directory: project/FoldReaderNative
+        run: gradle --no-daemon --stacktrace :app:testReleaseUnitTest :app:assembleRelease
+      - name: Verify package, version, target, signing and alignment
+        run: |
+          set -e
+          mkdir -p release
+          APK=$(find project/FoldReaderNative/app/build/outputs/apk/release -name '*.apk' -print -quit)
+          test -n "$APK"
+          cp "$APK" release/FoldReader_V1_Install.apk
+          APK=release/FoldReader_V1_Install.apk
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee release/signing.txt
+          grep -qi 'SHA-256 digest: 48babd99418fc776cb73f2f7b247c8a8a9273f81e3d7313cd633e540e8541d9c' release/signing.txt
+          "$TOOLS/aapt2" dump badging "$APK" | tee release/manifest.txt
+          grep -q "package: name='com.foldreader.nativebook' versionCode='1069' versionName='1.0'" release/manifest.txt
+          grep -q "sdkVersion:'26'" release/manifest.txt
+          grep -q "targetSdkVersion:'37'" release/manifest.txt
+          ! grep -q '^application-debuggable' release/manifest.txt
+          "$TOOLS/zipalign" -c -P 16 4 "$APK"
+          python - <<'PY'
+          import json, hashlib, pathlib
+          p=pathlib.Path('release/FoldReader_V1_Install.apk')
+          manifest={'version':'1.0','versionCode':1069,'apk':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+          pathlib.Path('release/foldreader-update.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FoldReader-Official-V1
+          path: |
+            release/FoldReader_V1_Install.apk
+            release/foldreader-update.json
+            release/signing.txt
+            release/manifest.txt
+          if-no-files-found: error
+      - name: Publish signed official release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          if gh release view v1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version 1.0 already exists. Refusing to overwrite an immutable release."
+            exit 1
+          fi
+          gh release create v1.0 release/FoldReader_V1_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1" --notes "Official FoldReader 1.0. Android 17 target, Android 8+ minimum, original book library and themes, new transparent book icon, Settings and verified in-app updates. Installation requires Android confirmation; install over the prior app rather than removing it." --latest
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/foldreader.p12"
