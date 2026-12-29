@@ -70,10 +70,11 @@ internal class CoverImageBrowser(
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
-        .dns(Dns { host ->
-            Dns.SYSTEM.lookup(host).filter(CoverImagePolicy::publicAddress).ifEmpty {
-                throw UnknownHostException("Only publicly accessible image hosts are supported")
-            }
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<java.net.InetAddress> =
+                Dns.SYSTEM.lookup(hostname).filter(CoverImagePolicy::publicAddress).ifEmpty {
+                    throw UnknownHostException("Only publicly accessible image hosts are supported")
+                }
         })
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
