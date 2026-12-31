@@ -42,7 +42,7 @@ try{for(const [width,height] of [[412,820],[1000,700]]){
  assert.equal(format.h.align,'center');assert.equal(format.headingRun.size,'18.6667px');
  assert.equal(format.blue.align,'center');assert.equal(format.blueRun.color,'rgb(36, 83, 160)');assert.equal(format.indent.indent,'24px');
  assert(format.crop.w>0&&format.crop.h>0&&format.crop.h<format.crop.w*.32&&format.crop.overflow==='hidden');
- await p.evaluate(()=>appearance());await p.waitForSelector('.fold52AppearancePair #fold36SliderColorSettings');assert.equal(await p.locator('#fold31Sound').count(),0);await p.evaluate(()=>hidePanel());
+ await p.evaluate(()=>document.getElementById('pageSettingsButton').click());await p.waitForSelector('.fold52AppearancePair #fold36SliderColorSettings');assert.equal(await p.locator('#fold31Sound').count(),0);await p.evaluate(()=>hidePanel());
  const view=await p.locator('#view').boundingBox();
  for(const y of [.08,.5,.92]){
    const before=await p.evaluate(()=>{const e=document.querySelector('#view .leaf .pageBody');return {html:e.innerHTML,size:getComputedStyle(e).fontSize,w:e.clientWidth}});

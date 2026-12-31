@@ -20,8 +20,16 @@ function organizeSound(){
  const form=get('pageDone')?.closest('.pageSettingsInner');
  if(form){
    const section=get('fold31Sound'),progress=get('fold36SliderColorSettings');
-   if(section&&progress)section.replaceWith(progress);
-   else section?.remove();
+   if(section&&progress){
+     // Some inherited settings wrappers reorganize the groups in microtasks.
+     // Explicitly place Progress beside Appearance in the final arrangement.
+     const appearance=get('fold31Appearance');
+     if(appearance){
+       let pair=appearance.closest('.fold52AppearancePair');
+       if(!pair){pair=document.createElement('div');pair.className='fold52Pair fold52AppearancePair';appearance.before(pair);pair.append(appearance)}
+       pair.append(progress);section.remove();
+     }else section.replaceWith(progress);
+   }else section?.remove();
  }
  const owner=get('foldLibraryPersonalization');
  if(owner&&!get('fold14SoundSettings')){
@@ -139,8 +147,10 @@ function sourceStyles(doc){
 }
 function setProps(node,props,onlyGeometry=false){
  if(!props)return;
- if(blockTags.test(node.tagName)&&node.tagName!=='HR')
-   for(const k of geometry)if(!props[k]&&/^(?:margin-|padding-|text-indent|line-height|text-align|direction|height|width)/.test(k))node.style.removeProperty(k);
+ if(node.tagName!=='HR'){
+   const block=blockTags.test(node.tagName);
+   for(const k of geometry)if(!props[k]&&(block?/^(?:margin-|padding-|text-indent|line-height|text-align|direction|height|width)/.test(k):/^(?:text-align|text-indent|line-height|direction)$/.test(k)))node.style.removeProperty(k);
+ }
  for(const [key,value] of Object.entries(props)){
    if(onlyGeometry&&!geometry.includes(key)&&key!=='color')continue;
    if(key==='color'&&/^(?:#000(?:000)?|black|rgb\(0,\s*0,\s*0\))$/i.test(value)){node.style.setProperty(key,'var(--fold14SourceInk)','important');continue}
