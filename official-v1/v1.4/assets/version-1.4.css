@@ -18,3 +18,15 @@
 #read.fold53SourceTypography :is(#view,#measure) .pageBody img[data-fold14-id]{object-fit:fill;max-width:100%;max-height:100%}
 #read.fold53SourceTypography :is(#view,#measure) .pageBody [data-fold14-crop]{display:inline-block!important;position:relative;max-width:100%!important;box-sizing:content-box}
 #read.fold53SourceTypography :is(#view,#measure) .pageBody [data-fold14-crop]>img{display:block!important;object-fit:fill!important}
+
+/* The facing page remains an opaque loading surface until the flap sweeps it. */
+#foldLocalOpeningShield.fold12Flapping .fold12OpeningLeft{background:#121212!important}
+body.foldUiLight #foldLocalOpeningShield.fold12Flapping .fold12OpeningLeft{background:#efeeec!important}
+/* Reader safety inset belongs to the HUD, not an opaque strip over cover art. */
+#read .foldReaderMeta:not([hidden]){top:calc(6px + var(--foldReaderCutoutTop,0px))!important}
+
+/* The gap belongs to the section, not the entire book. */
+#view .leaf .pageBody.fold45DocumentColumns,#measure .leaf .pageBody.fold45DocumentColumns,.turnLeaf .pageBody.fold45DocumentColumns{
+ column-gap:var(--fold14ColumnGap,clamp(12px,1.7vw,22px))!important;
+ -webkit-column-gap:var(--fold14ColumnGap,clamp(12px,1.7vw,22px))!important;
+}

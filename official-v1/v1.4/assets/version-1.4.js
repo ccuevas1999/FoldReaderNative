@@ -79,10 +79,15 @@ async function open(index,force=false){
    // Let the cover paint before expensive HTML parsing or pagination.
    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
    if(!current())return false;
-   if(docs(book)&&(!book.h&&!book.c||refresh)){
+   const upgrade=docs(book)&&!book.c&&!/fold14-columns-checked|<fold-columns\b/.test(book.h||'')&&window.FoldBridge?.supportsDocumentColumns?.()&&!localStorage.getItem('fold14ColumnsAttempt:'+book.u);
+   if(docs(book)&&(!book.h&&!book.c||refresh||upgrade)){
+     const former=book.h;
+     if(upgrade)localStorage.setItem('fold14ColumnsAttempt:'+book.u,'1');
      const id=/\/d\/([\w-]+)/.exec(book.u)?.[1];if(!id)throw Error('Invalid Google Docs link');
-     const raw=await docRaw(id,refresh);if(!current())return false;
-     const formatted=sanitize(raw);
+     let raw;
+     try{raw=await docRaw(id,refresh||upgrade)}catch(error){if(!former)throw error;raw=null}
+     if(!current())return false;
+     const formatted=raw?sanitize(raw):former;
      if(!formatted.replace(/<[^>]+>/g,'').trim()&&!/<img\b/.test(formatted))throw Error('Document is empty');
      book.h=formatted;book.c='';save();
    }else if(local(book)&&!book.h){
@@ -158,11 +163,74 @@ function setProps(node,props,onlyGeometry=false){
    node.style.setProperty(key,value,'important');
  }
 }
+
+// Match section endings by source paragraph anchors. Column properties are
+// metadata, never rendered as text, and are carried through repagination.
+const sectionNorm=v=>String(v||'').normalize('NFKC').replace(/[\s\u200b\u00ad]+/gu,'').toLowerCase().slice(0,180);
+function readSections(doc){
+ const meta=doc.querySelector('meta[name="fold14-columns"]');
+ if(!meta)return null;
+ try{
+   const value=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(meta.content),c=>c.charCodeAt(0))));
+   return Array.isArray(value)&&value.length<=500?value.filter(s=>[1,2,3].includes(s.count)&&Array.isArray(s.end)):null;
+ }catch(_){return null}
+}
+function applySections(t,sections){
+ if(!sections?.length)return false;
+ const nodes=[...t.content.children],paragraphs=[...t.content.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li')];
+ const norm=paragraphs.map(p=>sectionNorm(p.textContent));
+ const marker=(section)=>{
+   const el=document.createElement('fold-columns');
+   el.setAttribute('data-count',String(section.count));
+   el.setAttribute('data-gap',String(Math.max(0,Math.min(120,Number(section.gap)||0))));
+   return el;
+ };
+ // Match preceding paragraphs in sequence; for repeated phrases prefer
+ // the expected progression and reject a boundary with no matching anchor.
+ let last=-1,placed=0;
+ t.content.prepend(marker(sections[0]));
+ for(let i=0;i<sections.length-1;i++){
+   const section=sections[i],next=sections[i+1];
+   if(section.count===next.count&&Math.abs(section.gap-next.gap)<1)continue;
+   let best=-1,score=-Infinity;
+   const end=section.end.map(sectionNorm).filter(x=>x.length>=4);
+   const needle=end.at(-1);
+   if(!needle)continue;
+   for(let j=last+1;j<norm.length;j++){
+     if(!norm[j]||!(norm[j]===needle||norm[j].startsWith(needle)||needle.startsWith(norm[j])&&norm[j].length>=40))continue;
+     let prev=j-1,matches=0;
+     for(let k=end.length-2;k>=0;k--){
+       for(let z=prev;z>=Math.max(last+1,prev-8);z--){
+         if(norm[z]&&(norm[z]===end[k]||norm[z].startsWith(end[k]))){matches++;prev=z-1;break}
+       }
+     }
+     const confidence=matches*100-Math.abs(j-(Number(section.ordinal)||j))*.01;
+     if(confidence>score){score=confidence;best=j}
+   }
+   if(best<0)continue;
+   let anchor=paragraphs[best];while(anchor.parentNode!==t.content&&anchor.parentElement)anchor=anchor.parentElement;
+   if(anchor.parentNode!==t.content)continue;
+   anchor.after(marker(next));last=best;placed++;
+ }
+ if(sections.some((s,i)=>i>0&&s.count!==sections[i-1].count)&&!placed){
+   t.content.querySelectorAll('fold-columns').forEach(e=>e.remove());return false;
+ }
+ return true;
+}
+const columnPref=()=>localStorage.getItem('fold45DocumentColumns:'+encodeURIComponent(books[bookId]?.u||books[bookId]?.t||''));
+window.fold14ColumnStyle=function(body,count,gap){
+ if(!body)return;
+ body.classList.toggle('fold45DocumentColumns',count>1);
+ body.style.setProperty('--fold45DocColumns',String(count));
+ body.style.setProperty('--fold14ColumnGap',Math.max(0,Math.min(120,gap||0))+'px');
+};
+window.fold14OriginalColumns=()=>docs(books[bookId])&&!['1','2','3'].includes(columnPref());
+
 const priorSanitize=window.sanitize;
 window.sanitize=function(raw,...args){
  if(typeof raw!=='string'||!(docs(books[bookId])||/doc-content|lst-kix_|docs-internal-guid/i.test(raw)))return priorSanitize.apply(this,[raw,...args]);
  try{
-   const doc=new DOMParser().parseFromString(raw,'text/html'),styleMap=sourceStyles(doc),byId=new Map();
+   const doc=new DOMParser().parseFromString(raw,'text/html'),sections=readSections(doc),styleMap=sourceStyles(doc),byId=new Map();
    for(const [el,props] of styleMap){
      const id=el.getAttribute('data-fold14-id');if(!id)continue;
      byId.set(id,{tag:el.tagName,props});
@@ -189,6 +257,7 @@ window.sanitize=function(raw,...args){
        outer.setAttribute('data-fold14-crop','1');
      }
    }
+   if(sections&&applySections(t,sections))t.content.prepend(document.createComment('fold14-columns-checked'));
    return t.innerHTML;
  }catch(e){console.warn('Source styles',e);return priorSanitize.apply(this,[raw,...args])}
 };

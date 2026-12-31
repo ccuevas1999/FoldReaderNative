@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var windowRoot: FrameLayout
     private var readingMode = false
     private var latestInsets: WindowInsetsCompat? = null
+    private var lastReaderTopInset = -1
 
     // Edge-to-edge is mandatory on recent Android versions. Keep the *library*
     // below the real status bar and above navigation gestures, while allowing
@@ -77,9 +78,15 @@ class MainActivity : ComponentActivity() {
         val system = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
         val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
         val left = if (readingMode) cutout.left else maxOf(system.left, cutout.left)
-        val top = if (readingMode) cutout.top else maxOf(system.top, cutout.top)
+        val top = if (readingMode) 0 else maxOf(system.top, cutout.top)
         val right = if (readingMode) cutout.right else maxOf(system.right, cutout.right)
         val bottom = if (readingMode) cutout.bottom else maxOf(system.bottom, cutout.bottom)
+        val topInset = if (readingMode) cutout.top else 0
+        if (lastReaderTopInset != topInset && ready) {
+            lastReaderTopInset = topInset
+            val cssPx = topInset / resources.displayMetrics.density
+            reader.evaluateJavascript("document.documentElement.style.setProperty('--foldReaderCutoutTop','${cssPx}px');", null)
+        }
         val lp = reader.layoutParams as? FrameLayout.LayoutParams ?: return
         if (lp.leftMargin != left || lp.topMargin != top ||
             lp.rightMargin != right || lp.bottomMargin != bottom) {
@@ -107,7 +114,7 @@ class MainActivity : ComponentActivity() {
         pageSound = PageTurnEffect(this)
         WebView.setWebContentsDebuggingEnabled(false)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.BLACK
+        window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.BLACK
         pendingLink = sharedLink(intent)
         val loader = WebViewAssetLoader.Builder().setDomain(domain)
@@ -319,6 +326,28 @@ class MainActivity : ComponentActivity() {
         return "<html><head>$styles</head><body>$body</body></html>"
     }
 
+    private fun documentColumns(id:String):String? = runCatching {
+        val request=Request.Builder().url("https://docs.google.com/document/d/$id/export?format=docx").build()
+        val client=http.newBuilder().callTimeout(18,TimeUnit.SECONDS).build()
+        client.newCall(request).execute().use { response ->
+            if(!response.isSuccessful) return@use null
+            val body=response.body ?: return@use null
+            if(body.contentLength()>20L*1024*1024) return@use null
+            val out=ByteArrayOutputStream()
+            body.byteStream().use { input ->
+                val buffer=ByteArray(8192)
+                while(true) {
+                    val n=input.read(buffer)
+                    if(n<0) break
+                    if(out.size()+n>20*1024*1024) error("Document export too large")
+                    out.write(buffer,0,n)
+                }
+            }
+            val columns=DocumentColumns.read(out.toByteArray())
+            android.util.Base64.encodeToString(columns.toString().toByteArray(Charsets.UTF_8),android.util.Base64.NO_WRAP)
+        }
+    }.getOrNull()
+
     private fun downloadHtml(id: String): String {
         val req = Request.Builder()
             .url("https://docs.google.com/document/d/$id/export?format=html")
@@ -333,7 +362,8 @@ class MainActivity : ComponentActivity() {
             if (!Regex("(?i)<(?:html|body|p|h[1-6]|div)\\b").containsMatchIn(html)
                 || html.take(1500).contains("accounts.google.com", ignoreCase=true))
                 error("Document export requires access; check anyone-with-link sharing")
-            return html
+            val columns=documentColumns(id)
+            return if(columns!=null) "<meta name=\"fold14-columns\" content=\"$columns\">"+html else html
         }
     }
     inner class Bridge {
@@ -346,6 +376,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        @JavascriptInterface fun supportsDocumentColumns(): Boolean = true
 
         @JavascriptInterface fun importDocument(id: String) {
             if (!validId.matches(id)) { notifyImport(id,false,"Invalid document ID"); return }

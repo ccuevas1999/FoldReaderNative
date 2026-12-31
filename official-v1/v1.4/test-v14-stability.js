@@ -22,7 +22,7 @@ async function advance(n=80){for(let i=0;i<n;i++){clock+=16;const next=frames;fr
  assert.equal(read.style.display,'block');assert(state.has('foldLocalOpening'));assert.equal(ctx.pages.length,0);assert.equal(reflows,0);
  pending.shift()(true);await advance();assert(await entry);assert(!state.has('foldLocalOpening'));assert.equal(ctx.pages[0],'Correct page 0');
  const at=name=>calls.find(x=>x[0]===name)[1];
- assert(at('native enter')>=at('shield attached')+32);assert(at('reader displayed')>=at('native enter')+320);assert(at('shield removed')>at('page drawn'));
+ assert(at('native enter')===at('shield attached'));assert(at('reader displayed')>=at('native enter')+320);assert(at('shield removed')>at('page drawn'));
  assert(flaps.some(x=>x.wide==='0'&&x.transform.startsWith('rotateY(-')&&x.clock>at('page drawn')));
  assert(openingLayer.children[1].children[0].children[0].textContent==='Book A');
  assert(openingLayer.children[1].style.opacity==='0');

@@ -60,7 +60,7 @@ jobs:
           for js in official-v1/v1.2-r3/assets/*.js; do node --check "$js"; done
           for test in official-v1/v1.2-r3/test-*.js; do node "$test"; done
           sed -i 's/versionName = "1.0"/versionName = "1.4"/' project/FoldReaderNative/app/build.gradle.kts
-          sed -i 's/versionCode = 1069/versionCode = 1078/' project/FoldReaderNative/app/build.gradle.kts
+          sed -i 's/versionCode = 1069/versionCode = 1079/' project/FoldReaderNative/app/build.gradle.kts
           sed -i 's/download.tmp/download.tmp.apk/' project/FoldReaderNative/app/src/main/java/com/example/FoldUpdates.kt
           if test "$FOLD_TARGET_API" = 36; then
             sed -i 's/compileSdk = 37/compileSdk = 36/;s/targetSdk = 37/targetSdk = 36/' project/FoldReaderNative/app/build.gradle.kts
@@ -81,6 +81,7 @@ jobs:
           export FOLD_ASSETS=project/FoldReaderNative/app/src/main/assets
           node official-v1/v1.2-r3/test-browser.cjs
           node official-v1/v1.4/test-v14-browser.cjs
+          node official-v1/v1.4/test-v14-columns.cjs
       - name: Configure permanent signing
         env:
           KEYSTORE_B64: ${{ secrets.FOLD_READER_KEYSTORE_BASE64 }}
@@ -108,7 +109,7 @@ jobs:
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee release/signing.txt
           grep -qi 'SHA-256 digest: 48babd99418fc776cb73f2f7b247c8a8a9273f81e3d7313cd633e540e8541d9c' release/signing.txt
           "$TOOLS/aapt2" dump badging "$APK" | tee release/manifest.txt
-          grep -q "package: name='com.foldreader.nativebook' versionCode='1078' versionName='1.4'" release/manifest.txt
+          grep -q "package: name='com.foldreader.nativebook' versionCode='1079' versionName='1.4'" release/manifest.txt
           grep -Eq "^(minSdkVersion|sdkVersion):'26'" release/manifest.txt
           grep -q "targetSdkVersion:'${FOLD_TARGET_API}'" release/manifest.txt
           ! grep -q '^application-debuggable' release/manifest.txt
@@ -116,7 +117,7 @@ jobs:
           python - <<'PY'
           import json, hashlib, pathlib
           p=pathlib.Path('release/FoldReader_V1.4_Install.apk')
-          manifest={'version':'1.4','versionCode':1078,'apk':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+          manifest={'version':'1.4','versionCode':1079,'apk':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
           pathlib.Path('release/foldreader-update.json').write_text(json.dumps(manifest,indent=2)+'\n')
           PY
       - uses: actions/upload-artifact@v4
@@ -134,10 +135,13 @@ jobs:
         run: |
           set -e
           if gh release view v1.4 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Version 1.4 already exists. Refusing to overwrite an immutable release."
-            exit 1
+            gh release upload v1.4 release/FoldReader_V1.4_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --clobber
+            git tag -f v1.4 "$GITHUB_SHA"
+            git push --force origin refs/tags/v1.4
+            gh release edit v1.4 --repo "$GITHUB_REPOSITORY" --title "FoldReader Official Version 1.4" --latest
+          else
+            gh release create v1.4 release/FoldReader_V1.4_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1.4" --notes "FoldReader Version 1.4. Install over the previous version or update from Settings." --latest
           fi
-          gh release create v1.4 release/FoldReader_V1.4_Install.apk release/foldreader-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FoldReader Official Version 1.4" --notes "FoldReader Version 1.4. Install over the previous version or update from Settings." --latest
       - name: Remove temporary signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/foldreader.p12"

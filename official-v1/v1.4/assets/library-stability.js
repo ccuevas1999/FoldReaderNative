@@ -47,7 +47,11 @@
      }
    }else coverImage=null;
    coverLeaf.append(front,reverse);shield.append(loadingPane,coverLeaf);
-   body.append(shield);body.classList.add('foldLocalOpening');return token;
+   body.append(shield);body.classList.add('foldLocalOpening');
+   // Start native immersive mode at the tap instead of after the download.
+   // The already-mounted cover is the only visible WebView surface.
+   try{window.FoldBridge?.setReaderMode(true)}catch(error){console.warn('Reader insets',error)}
+   return token;
  }
  // Begin at the tap, before cached/network source fetch or pagination.
  window.fold14BeginOpening=function(book){libraryTop=main.scrollTop;const token=startShield(book);pages=[];titles=[];get('view')?.replaceChildren();return token};
@@ -124,7 +128,15 @@
      leaf.style.transform='rotateY('+(-angle).toFixed(3)+'deg)';
      const fade=Math.max(0,Math.min(1,(t-(wide?.82:.69))/(wide?.18:.31)));
      leaf.style.opacity=String(1-fade*fade*(3-2*fade));
-     if(left)left.style.opacity=String(Math.max(0,1-t*4));
+     if(left){
+       // Keep the facing page fully masked until the cover has crossed the
+       // spine. Only the loading label fades at the start of the flap.
+       if(left.firstElementChild)left.firstElementChild.style.opacity=String(Math.max(0,1-t*5));
+       const progress=wide?Math.max(0,-Math.cos(angle*Math.PI/180)):0;
+       // Match the swept area of the hinged leaf. No left page appears
+       // before the cover reaches that part of the spread.
+       left.style.clipPath='inset(0 '+(progress*100).toFixed(3)+'% 0 0)';
+     }
      // A fold/rotation interrupts a cover animation rather than freezing an
      // incorrectly sized sheet. Normal reader reflow resumes after reveal.
      if(t>=1||viewport()!==size)return true;
