@@ -45,15 +45,17 @@ try{for(const [width,height] of [[412,820],[1000,700]]){
  await p.evaluate(()=>document.getElementById('pageSettingsButton').click());await p.waitForSelector('.fold52AppearancePair #fold36SliderColorSettings');assert.equal(await p.locator('#fold31Sound').count(),0);await p.evaluate(()=>hidePanel());
  const view=await p.locator('#view').boundingBox();
  for(const y of [.08,.5,.92]){
-   const before=await p.evaluate(()=>{const e=document.querySelector('#view .leaf .pageBody');return {html:e.innerHTML,size:getComputedStyle(e).fontSize,w:e.clientWidth}});
+   await p.evaluate(()=>setSpread(0));
+   const before=await p.evaluate(()=>{const e=[...document.querySelectorAll('#view > .leaf .pageBody')].at(-1);return {html:e.innerHTML,size:getComputedStyle(e).fontSize,w:e.clientWidth}});
    await p.mouse.move(view.x+view.width-10,view.y+view.height*y);await p.mouse.down();
    await p.mouse.move(view.x+view.width-(view.width/(width>650?2:1))*.36,view.y+view.height*y+3,{steps:12});
    await p.waitForTimeout(70);
    const during=await p.evaluate(()=>{const e=document.querySelector('#view .foldLocalCurlLive .pageBody');return e?{html:e.innerHTML,size:getComputedStyle(e).fontSize,w:e.clientWidth}:null});
-   if(width<650)assert.deepEqual(during,before);
+   assert.deepEqual(during,before);
    assert(await p.locator('#view .foldLocalCurlLayer').count()===1);
-   await p.mouse.up();await p.waitForTimeout(750);assert.equal(await p.locator('.foldLocalCurlLayer').count(),0);
+   await p.mouse.up();await p.waitForTimeout(750);assert.equal(await p.locator('.foldLocalCurlLayer').count(),0);assert.equal(await p.evaluate(()=>spread),1);
  }
  await p.evaluate(()=>back());assert.equal(await p.locator('#foldLocalOpeningShield').count(),0);
+ await p.locator('#shelfViewButton').click();await p.locator('#fold14SoundSettings button').filter({hasText:/^0%$/}).click();assert.equal(await p.evaluate(()=>sound),false);assert.equal(await p.evaluate(()=>localStorage.foldPageSoundVolumeV14),'0');
  assert.deepEqual(errors,[]);await context.close();
 }}finally{await browser.close();server.close()}})().catch(e=>{console.error(e);server.close();process.exitCode=1});
